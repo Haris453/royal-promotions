@@ -9,7 +9,7 @@ import { call, type AdminData, type BlogPost, type Channel, type ChannelPreview,
 import { LOGO } from "./assets/logo";
 import { WHATSAPP_ICON } from "./assets/whatsapp-icon";
 
-export const WA_NUMBER = "923087548392";
+export const WA_NUMBER = "923552092694";
 const wa = (text: string) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 const money = (n: number) => "Rs " + n.toLocaleString("en-PK");
 
