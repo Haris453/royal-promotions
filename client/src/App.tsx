@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { call, type AdminData, type BlogPost, type Channel, type Pkg, type SiteData } from "./api";
 import { LOGO } from "./assets/logo";
+import { WHATSAPP_ICON } from "./assets/whatsapp-icon";
 
 export const WA_NUMBER = "923087548392";
 export const WA_DISPLAY = "+92 308 7548392";
@@ -673,7 +674,7 @@ function SiteApp() {
           href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")}
           target="_blank" rel="noreferrer" aria-label="Chat on WhatsApp"
         >
-          <WhatsAppIcon size={30} />
+          <img src={WHATSAPP_ICON} alt="" width={52} height={52} />
         </a>
       </div>
     </div>

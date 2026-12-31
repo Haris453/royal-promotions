@@ -438,6 +438,10 @@ input:focus, select:focus, textarea:focus { outline: none; border-color: var(--g
   transition: transform 0.2s;
 }
 .wa-float:hover { transform: scale(1.08); }
+.wa-float img {
+  width: 52px; height: 52px; border-radius: 50%; object-fit: cover;
+  background: #fff; display: block; pointer-events: none;
+}
 @keyframes wa-pulse {
   0%, 100% { box-shadow: 0 12px 30px rgba(34,177,76,0.5), 0 0 0 0 rgba(37,211,102,0.45); }
   50% { box-shadow: 0 12px 30px rgba(34,177,76,0.5), 0 0 0 14px rgba(37,211,102,0); }
