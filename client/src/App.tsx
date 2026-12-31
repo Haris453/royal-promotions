@@ -159,11 +159,20 @@ function SiteApp() {
   const [toast, setToast] = useState("");
   const [enquiry, setEnquiry] = useState({ name: "", contact: "", channelName: "", packageName: "", message: "" });
 
+  const [carouselPaused, setCarouselPaused] = useState(false);
   useEffect(() => {
-    call<SiteData>("getSiteData").then(setData).catch(() => setData({ packages: [], channels: [], blogPosts: [], popup: {}, whatsappChannelLink: "", whatsappChannelDp: "" }));
+    let alive = true;
+    const load = () => call<SiteData>("getSiteData").then((d) => { if (alive) setData(d); })
+      .catch(() => { if (alive) setData((prev) => prev ?? { packages: [], channels: [], blogPosts: [], popup: {}, whatsappChannelLink: "", whatsappChannelDp: "" }); });
+    load();
+    const onVisible = () => { if (document.visibilityState === "visible") load(); };
+    window.addEventListener("focus", load);
+    window.addEventListener("pageshow", load);
+    document.addEventListener("visibilitychange", onVisible);
     const t = setTimeout(() => setPreloaded(true), 900);
-    return () => clearTimeout(t);
+    return () => { alive = false; clearTimeout(t); window.removeEventListener("focus", load); window.removeEventListener("pageshow", load); document.removeEventListener("visibilitychange", onVisible); };
   }, []);
+  const resumeCarousel = () => setTimeout(() => setCarouselPaused(false), 900);
 
   useEffect(() => {
     if (!data?.popup?.enabled) return;
@@ -496,9 +505,12 @@ function SiteApp() {
                   </p>
                 )}
               </Reveal>
-              <div className="carousel" aria-label="Featured channels">
-                <div className="carousel-track">
-                  {[...channels, ...channels].map((c, i) => (
+              <div className={`carousel ${carouselPaused ? "is-paused" : ""}`} aria-label="Featured channels"
+                onPointerDown={() => setCarouselPaused(true)} onPointerUp={resumeCarousel}
+                onPointerCancel={resumeCarousel} onPointerLeave={resumeCarousel}
+                onTouchEnd={resumeCarousel} onFocus={() => setCarouselPaused(true)} onBlur={resumeCarousel}>
+                <div className="carousel-track" style={{ animationDuration: `${Math.max(24, Math.ceil(6 / Math.max(1, channels.length)) * channels.length * 6)}s` }}>
+                  {(() => { const half = Array.from({ length: Math.max(1, Math.ceil(6 / Math.max(1, channels.length))) }, () => channels).flat(); return [...half, ...half]; })().map((c, i) => (
                     <article className="channel-card" key={`${c.id}-${i}`}>
                       {c.dpUrl
                         ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={72} height={72} loading="lazy" />

@@ -33,6 +33,7 @@ export async function call<T>(action: string, args: Record<string, unknown> = {}
   const res = await fetch("/actions", {
     method: "POST",
     headers: { "content-type": "application/json" },
+    cache: "no-store",
     body: JSON.stringify({ action, args }),
   });
   const data = await res.json().catch(() => ({}));

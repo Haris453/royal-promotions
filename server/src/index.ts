@@ -404,7 +404,7 @@ function publicPackages() {
   }));
 }
 function publicChannels() {
-  return all("SELECT * FROM channels ORDER BY sort_order ASC, id ASC").map((r) => ({
+  return all("SELECT * FROM channels ORDER BY is_sample ASC, sort_order ASC, id DESC").map((r) => ({
     id: r.id, name: r.name, category: r.category, followers: r.followers,
     description: r.description, linkUrl: String(r.link_url || ""),
     dpUrl: String(r.dp_url || ""), isSample: !!Number(r.is_sample),
@@ -734,7 +734,7 @@ const MIME: Record<string, string> = {
 };
 
 function sendJson(res: import("node:http").ServerResponse, status: number, body: unknown) {
-  res.writeHead(status, { "content-type": "application/json; charset=utf-8" });
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store, no-cache, must-revalidate", pragma: "no-cache" });
   res.end(JSON.stringify(body));
 }
 
