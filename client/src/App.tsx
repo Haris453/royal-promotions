@@ -10,15 +10,22 @@ import { LOGO } from "./assets/logo";
 import { WHATSAPP_ICON } from "./assets/whatsapp-icon";
 
 export const WA_NUMBER = "923087548392";
-export const WA_DISPLAY = "+92 308 7548392";
 const wa = (text: string) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 const money = (n: number) => "Rs " + n.toLocaleString("en-PK");
 
 export function WhatsAppIcon({ size = 28 }: { size?: number }) {
   return (
-    <svg width={size} height={size} viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
-      <path d="M16 3C9.4 3 4 8.3 4 14.9c0 2.6.8 5 2.4 7.1L4.6 28l6.2-1.7c1.6.9 3.3 1.3 5.2 1.3 6.6 0 12-5.3 12-11.9C28 8.3 22.6 3 16 3Zm5.8 16.9c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3Z" />
-    </svg>
+    <img
+      src={WHATSAPP_ICON}
+      alt=""
+      aria-hidden="true"
+      width={size}
+      height={size}
+      style={{
+        width: size, height: size, borderRadius: "50%", objectFit: "cover",
+        background: "#fff", display: "inline-block", flex: "none",
+      }}
+    />
   );
 }
 
@@ -100,7 +107,7 @@ const POLICY: Record<Exclude<Page, "home">, { title: string; body: string[] }> =
     body: [
       "Royal Promotions helps WhatsApp Channel owners reach the right audience. We offer targeted channel promotion, featured placement, cross-promotion between similar channels, sponsored posts, channel setup and content strategy guidance.",
       "Our approach is honest and practical: build a channel worth following, promote it to relevant people, and keep followers with consistent quality content. We never ask for passwords or verification codes, and we never promise guaranteed follower numbers.",
-      `To discuss your channel, message us on WhatsApp at ${WA_DISPLAY}. Promote • Grow • Connect.`,
+      "To discuss your channel, tap any WhatsApp button on this site to message us. Promote • Grow • Connect.",
     ],
   },
   privacy: {
@@ -109,7 +116,7 @@ const POLICY: Record<Exclude<Page, "home">, { title: string; body: string[] }> =
       "Royal Promotions collects only the information you choose to send us, such as your name, contact details, channel name and message when you submit an enquiry or chat with us on WhatsApp.",
       "We use this information only to reply to you, provide the promotion service you requested, and keep basic records of enquiries and orders. We do not sell your personal information.",
       "Our website may use a small cookie or local storage entry to remember choices such as dismissing the welcome popup or cookie notice. You can clear these at any time in your browser settings.",
-      `For privacy questions, contact us on WhatsApp at ${WA_DISPLAY}.`,
+      "For privacy questions, contact us through the WhatsApp buttons on this site.",
     ],
   },
   terms: {
@@ -248,7 +255,7 @@ function SiteApp() {
             ))}
             <button className="drawer-link" onClick={() => openPage("about")}>About Us</button>
             <a className="btn btn-green full" href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")} target="_blank" rel="noreferrer">
-              <WhatsAppIcon size={19} /> {WA_DISPLAY}
+              <WhatsAppIcon size={22} /> Chat on WhatsApp
             </a>
           </aside>
         </div>
@@ -575,11 +582,11 @@ function SiteApp() {
                 <p className="eyebrow left"><span />Get In Touch</p>
                 <h2 className="left">Tell Us About Your Channel</h2>
                 <p className="lead-sm">
-                  Send an enquiry here, or chat directly on WhatsApp at <strong>{WA_DISPLAY}</strong> for
+                  Send an enquiry here, or chat directly on WhatsApp for
                   the fastest reply.
                 </p>
                 <a className="btn btn-green btn-lg shine" href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")} target="_blank" rel="noreferrer">
-                  <WhatsAppIcon size={20} /> {WA_DISPLAY}
+                  <WhatsAppIcon size={24} /> Chat on WhatsApp
                 </a>
               </Reveal>
               <Reveal delay={120}>
@@ -644,7 +651,7 @@ function SiteApp() {
             <h4>Get in Touch</h4>
             <p>WhatsApp us any day of the week:</p>
             <a className="footer-wa" href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")} target="_blank" rel="noreferrer">
-              <WhatsAppIcon size={18} /> {WA_DISPLAY}
+              <WhatsAppIcon size={22} /> Chat on WhatsApp
             </a>
           </div>
         </div>

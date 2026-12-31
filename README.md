@@ -3,7 +3,7 @@
 WhatsApp Channel promotion & marketing website for **Royal Promotions**
 (Promote • Grow • Connect). React + Vite front end, Node.js back end with
 built-in SQLite (`node:sqlite`) — no external database and no native
-modules required. Contact / orders run through WhatsApp: **+92 308 7548392**.
+modules required. Contact / orders run through the WhatsApp icon buttons on the site (the number is not displayed).
 
 ## Features
 
