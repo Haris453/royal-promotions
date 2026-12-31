@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.env
+data/*.db
+data/*.db-*
+data/admin-setup-code.txt
+server.mjs
+*.log
