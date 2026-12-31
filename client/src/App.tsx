@@ -99,9 +99,9 @@ const FAQS: Array<[string, string]> = [
   ["What content should I post during promotion?", "Post your best content while new visitors are arriving: clear headlines, short useful posts and a pinned-style welcome message. Our team can suggest a posting plan for your niche."],
 ];
 
-type Page = "home" | "about" | "privacy" | "terms" | "disclaimer";
+type Page = "home" | "channels" | "about" | "privacy" | "terms" | "disclaimer";
 
-const POLICY: Record<Exclude<Page, "home">, { title: string; body: string[] }> = {
+const POLICY: Record<Exclude<Page, "home" | "channels">, { title: string; body: string[] }> = {
   about: {
     title: "About Royal Promotions",
     body: [
@@ -143,9 +143,43 @@ export default function App() {
   return isAdminPath ? <AdminApp /> : <SiteApp />;
 }
 
+function ChannelCard({ c }: { c: Channel }) {
+  return (
+    <article className="channel-card">
+      <div className="channel-main">
+        {c.dpUrl
+          ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={64} height={64} loading="lazy" />
+          : <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>}
+        <div className="channel-info">
+          <h3>{c.name}</h3>
+          <small>{c.category}</small>
+          <span className="followers"><Users size={14} /> {c.followers} followers</span>
+          {c.isSample && <span className="sample-badge">Sample</span>}
+        </div>
+      </div>
+      <div className="channel-actions">
+        {c.linkUrl ? (
+          <a className="btn btn-outline btn-sm" href={c.linkUrl} target="_blank" rel="noreferrer" aria-label={`View ${c.name} WhatsApp channel`}>
+            View Channel
+          </a>
+        ) : (
+          <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true" title="Channel link coming soon">
+            View Channel
+          </span>
+        )}
+        <a className="btn btn-green btn-sm" href={wa(`Assalam o Alaikum Royal Promotions! I want to buy the "${c.name}" channel. Please share the price and details.`)} target="_blank" rel="noreferrer" aria-label={`Buy ${c.name} channel on WhatsApp`}>
+          <WhatsAppIcon size={17} /> Buy Now
+        </a>
+      </div>
+    </article>
+  );
+}
+
 function SiteApp() {
   const [data, setData] = useState<SiteData | null>(null);
-  const [page, setPage] = useState<Page>("home");
+  const [page, setPage] = useState<Page>(() => (window.location.hash === "#/channels" ? "channels" : "home"));
+  const [channelQuery, setChannelQuery] = useState("");
+  const [channelCategory, setChannelCategory] = useState("All");
   const [article, setArticle] = useState<BlogPost | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -160,6 +194,10 @@ function SiteApp() {
   const [enquiry, setEnquiry] = useState({ name: "", contact: "", channelName: "", packageName: "", message: "" });
 
   const [carouselPaused, setCarouselPaused] = useState(false);
+  const loadData = useCallback(() => {
+    call<SiteData>("getSiteData").then(setData)
+      .catch(() => setData((prev) => prev ?? { packages: [], channels: [], blogPosts: [], popup: {}, whatsappChannelLink: "", whatsappChannelDp: "" }));
+  }, []);
   useEffect(() => {
     let alive = true;
     const load = () => call<SiteData>("getSiteData").then((d) => { if (alive) setData(d); })
@@ -182,6 +220,19 @@ function SiteApp() {
   }, [data]);
 
   useEffect(() => {
+    const onHash = () => {
+      if (window.location.hash === "#/channels") {
+        setPage("channels"); setArticle(null); setMenuOpen(false); loadData();
+        window.scrollTo({ top: 0 });
+      } else {
+        setPage((prev) => (prev === "channels" ? "home" : prev));
+      }
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, [loadData]);
+
+  useEffect(() => {
     const t = setInterval(() => setWordIdx((i) => (i + 1) % ROTATING.length), 2200);
     const onScroll = () => setScrolled(window.scrollY > 40);
     window.addEventListener("scroll", onScroll, { passive: true });
@@ -189,10 +240,20 @@ function SiteApp() {
   }, []);
 
   const go = (hash: string) => {
+    if (window.location.hash === "#/channels") history.replaceState(null, "", window.location.pathname + window.location.search);
     setPage("home"); setArticle(null); setMenuOpen(false);
     requestAnimationFrame(() => document.querySelector(hash)?.scrollIntoView({ behavior: "smooth" }));
   };
-  const openPage = (p: Page) => { setPage(p); setArticle(null); setMenuOpen(false); window.scrollTo({ top: 0 }); };
+  const openPage = (p: Page) => {
+    if (window.location.hash === "#/channels") history.replaceState(null, "", window.location.pathname + window.location.search);
+    setPage(p); setArticle(null); setMenuOpen(false); window.scrollTo({ top: 0 });
+  };
+  const openChannels = () => {
+    setPage("channels"); setArticle(null); setMenuOpen(false); setSearchOpen(false);
+    if (window.location.hash !== "#/channels") window.location.hash = "/channels";
+    loadData();
+    window.scrollTo({ top: 0 });
+  };
 
   const searchResults = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -201,7 +262,7 @@ function SiteApp() {
     data.packages.filter((p) => p.name.toLowerCase().includes(q)).forEach((p) =>
       out.push({ label: p.name, kind: "Package", action: () => { setSearchOpen(false); go("#packages"); } }));
     data.channels.filter((c) => (c.name + c.category).toLowerCase().includes(q)).forEach((c) =>
-      out.push({ label: c.name, kind: "Channel", action: () => { setSearchOpen(false); go("#channels"); } }));
+      out.push({ label: c.name, kind: "Channel", action: () => { setSearchOpen(false); openChannels(); } }));
     data.blogPosts.filter((b) => b.title.toLowerCase().includes(q)).forEach((b) =>
       out.push({ label: b.title, kind: "Blog", action: () => { setSearchOpen(false); setArticle(b); window.scrollTo({ top: 0 }); } }));
     return out.slice(0, 8);
@@ -220,7 +281,11 @@ function SiteApp() {
   };
 
   const packages = data?.packages ?? [];
-  const channels = data?.channels ?? [];
+  const channels = [...(data?.channels ?? [])].sort((a, b) => Number(a.isSample) - Number(b.isSample));
+  const channelCategories = ["All", ...Array.from(new Set(channels.map((c) => c.category).filter(Boolean)))];
+  const visibleChannels = channels.filter((c) =>
+    (channelCategory === "All" || c.category === channelCategory) &&
+    (c.name + " " + c.category).toLowerCase().includes(channelQuery.trim().toLowerCase()));
   const posts = data?.blogPosts ?? [];
   const channelLink = data?.whatsappChannelLink || "";
   const channelDp = data?.whatsappChannelDp || "";
@@ -241,7 +306,7 @@ function SiteApp() {
         </button>
         <nav className="nav" aria-label="Main">
           {NAV.map(([label, hash]) => (
-            <button key={hash} onClick={() => go(hash)}>{label}</button>
+            <button key={hash} onClick={() => (label === "Channels" ? openChannels() : go(hash))}>{label}</button>
           ))}
         </nav>
         <div className="header-actions">
@@ -262,7 +327,7 @@ function SiteApp() {
               <button className="icon-btn" aria-label="Close menu" onClick={() => setMenuOpen(false)}><X size={20} /></button>
             </div>
             {NAV.map(([label, hash]) => (
-              <button key={hash} className="drawer-link" onClick={() => go(hash)}>{label}</button>
+              <button key={hash} className="drawer-link" onClick={() => (label === "Channels" ? openChannels() : go(hash))}>{label}</button>
             ))}
             <button className="drawer-link" onClick={() => openPage("about")}>About Us</button>
             <a className="btn btn-green full" href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")} target="_blank" rel="noreferrer">
@@ -305,7 +370,45 @@ function SiteApp() {
       )}
 
       <main>
-        {page !== "home" ? (
+        {page === "channels" ? (
+          <section className="section channels-page">
+            <button className="btn btn-outline btn-sm" onClick={() => go("#home")}>← Back to Home</button>
+            <Reveal>
+              <p className="eyebrow"><span />All Channels<span /></p>
+              <h1 className="page-title">WhatsApp Channels</h1>
+              <p className="section-sub">Browse every channel available through Royal Promotions. Tap View Channel to open it, or Buy Now to message us on WhatsApp. Sample channels are marked clearly.</p>
+              {channelLink && (
+                <p className="join-channel-row">
+                  <a className="btn btn-green btn-lg shine" href={channelLink} target="_blank" rel="noreferrer">
+                    {channelDp
+                      ? <img className="join-channel-dp" src={channelDp} alt="" width={30} height={30} />
+                      : <WhatsAppIcon size={24} />}
+                    Join Our WhatsApp Channel
+                  </a>
+                </p>
+              )}
+            </Reveal>
+            <div className="channels-toolbar">
+              <input
+                type="search" value={channelQuery} onChange={(e) => setChannelQuery(e.target.value)}
+                placeholder="Search channels..." aria-label="Search channels"
+              />
+              <select value={channelCategory} onChange={(e) => setChannelCategory(e.target.value)} aria-label="Filter by category">
+                {channelCategories.map((cat) => <option key={cat} value={cat}>{cat === "All" ? "All Categories" : cat}</option>)}
+              </select>
+            </div>
+            <p className="muted channels-count">{visibleChannels.length} channel{visibleChannels.length === 1 ? "" : "s"} found</p>
+            {visibleChannels.length > 0 ? (
+              <div className="channels-grid">
+                {visibleChannels.map((c) => <ChannelCard c={c} key={c.id} />)}
+              </div>
+            ) : (
+              <p className="muted center channels-empty">
+                {data ? "No channels match your search yet." : "Loading channels..."}
+              </p>
+            )}
+          </section>
+        ) : page !== "home" ? (
           <section className="section page-section">
             <Reveal><p className="eyebrow"><span />Royal Promotions<span /></p>
             <h1 className="page-title">{POLICY[page].title}</h1></Reveal>
@@ -511,36 +614,15 @@ function SiteApp() {
                 onTouchEnd={resumeCarousel} onFocus={() => setCarouselPaused(true)} onBlur={resumeCarousel}>
                 <div className="carousel-track" style={{ animationDuration: `${Math.max(24, Math.ceil(6 / Math.max(1, channels.length)) * channels.length * 6)}s` }}>
                   {(() => { const half = Array.from({ length: Math.max(1, Math.ceil(6 / Math.max(1, channels.length))) }, () => channels).flat(); return [...half, ...half]; })().map((c, i) => (
-                    <article className="channel-card" key={`${c.id}-${i}`}>
-                      <div className="channel-main">
-                        {c.dpUrl
-                          ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={64} height={64} loading="lazy" />
-                          : <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>}
-                        <div className="channel-info">
-                          <h3>{c.name}</h3>
-                          <small>{c.category}</small>
-                          <span className="followers"><Users size={14} /> {c.followers} followers</span>
-                          {c.isSample && <span className="sample-badge">Sample</span>}
-                        </div>
-                      </div>
-                      <div className="channel-actions">
-                        {c.linkUrl ? (
-                          <a className="btn btn-outline btn-sm" href={c.linkUrl} target="_blank" rel="noreferrer" aria-label={`View ${c.name} WhatsApp channel`}>
-                            View Channel
-                          </a>
-                        ) : (
-                          <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true" title="Channel link coming soon">
-                            View Channel
-                          </span>
-                        )}
-                        <a className="btn btn-green btn-sm" href={wa(`Assalam o Alaikum Royal Promotions! I want to buy the "${c.name}" channel. Please share the price and details.`)} target="_blank" rel="noreferrer" aria-label={`Buy ${c.name} channel on WhatsApp`}>
-                          <WhatsAppIcon size={17} /> Buy Now
-                        </a>
-                      </div>
-                    </article>
+                    <ChannelCard c={c} key={`${c.id}-${i}`} />
                   ))}
                 </div>
               </div>
+              <p className="view-all-row">
+                <button className="btn btn-green btn-lg shine" onClick={openChannels}>
+                  View All Channels <ArrowRight size={18} />
+                </button>
+              </p>
             </section>
 
             <section className="section alt" id="packages">
@@ -677,7 +759,7 @@ function SiteApp() {
             <h4>Quick Links</h4>
             <button onClick={() => go("#services")}>Services</button>
             <button onClick={() => go("#packages")}>Packages</button>
-            <button onClick={() => go("#channels")}>Featured Channels</button>
+            <button onClick={openChannels}>All Channels</button>
             <button onClick={() => go("#blog")}>Blog</button>
             <button onClick={() => go("#faq")}>FAQ</button>
           </div>
