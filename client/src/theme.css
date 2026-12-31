@@ -311,6 +311,9 @@ p { margin: 0 0 1em; }
 .followers { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 750; color: var(--deep); margin: 0.3rem 0 0.7rem; }
 .channel-card .sample-badge { margin: 0 0 0.7rem; }
 .channel-card .btn { margin-top: 0.45rem; }
+.channel-actions { display: flex; gap: 0.5rem; width: 100%; margin-top: auto; }
+.channel-actions .btn { flex: 1 1 0; min-width: 0; margin-top: 0.45rem; padding: 0.5rem 0.35rem; font-size: 0.85rem; white-space: nowrap; }
+.channel-actions .btn-disabled { opacity: 0.45; cursor: not-allowed; pointer-events: none; }
 .join-channel-row { text-align: center; margin: 1.4rem 0 0.4rem; }
 .join-channel-row .btn { max-width: 100%; white-space: normal; text-align: center; }
 .admin-link-line { display: block; word-break: break-all; margin-top: 0.2rem; }

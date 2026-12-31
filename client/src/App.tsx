@@ -507,14 +507,20 @@ function SiteApp() {
                       <small>{c.category}</small>
                       <span className="followers"><Users size={14} /> {c.followers} followers</span>
                       {c.isSample && <span className="sample-badge">Sample</span>}
-                      {c.linkUrl && (
-                        <a className="btn btn-green btn-sm full" href={c.linkUrl} target="_blank" rel="noreferrer">
-                          <WhatsAppIcon size={18} /> Join Channel
+                      <div className="channel-actions">
+                        {c.linkUrl ? (
+                          <a className="btn btn-outline btn-sm" href={c.linkUrl} target="_blank" rel="noreferrer" aria-label={`View ${c.name} WhatsApp channel`}>
+                            View Channel
+                          </a>
+                        ) : (
+                          <span className="btn btn-outline btn-sm btn-disabled" aria-disabled="true" title="Channel link coming soon">
+                            View Channel
+                          </span>
+                        )}
+                        <a className="btn btn-green btn-sm" href={wa(`Assalam o Alaikum Royal Promotions! I want to buy the "${c.name}" channel. Please share the price and details.`)} target="_blank" rel="noreferrer" aria-label={`Buy ${c.name} channel on WhatsApp`}>
+                          <WhatsAppIcon size={17} /> Buy Now
                         </a>
-                      )}
-                      <a className={`btn btn-sm full ${c.linkUrl ? "btn-outline" : "btn-green"}`} href={wa(`Assalam o Alaikum Royal Promotions! I want my channel featured like "${c.name}".`)} target="_blank" rel="noreferrer">
-                        Get Featured
-                      </a>
+                      </div>
                     </article>
                   ))}
                 </div>
@@ -1089,7 +1095,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
               placeholder="Paste https://whatsapp.com/channel/0029Vb..." />
             <small className="muted">
               Paste the link and the channel DP + name will be fetched automatically. Visitors will see the
-              round DP and a “Join Channel” button on this channel's card. Leave empty if there is no link yet.
+              round DP and a “View Channel” button on this channel's card. Leave empty if there is no link yet.
             </small>
           </label>
           {(fetchingPreview || previewMsg) && <p className="muted">{previewMsg}</p>}
