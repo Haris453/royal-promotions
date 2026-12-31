@@ -16,7 +16,15 @@ export interface Enquiry {
   id: number; name: string; contact: string; channelName: string;
   packageName: string; message: string; status: string; createdAt: number;
 }
-export interface AdminData extends SiteData { enquiries: Enquiry[]; hasAccessCode: boolean }
+export interface LoginActivity {
+  id: number; email: string; method: string; result: string;
+  ip: string; userAgent: string; createdAt: number;
+}
+export interface AdminUser { id: number; name: string; email: string; isAdmin: boolean; createdAt: number }
+export interface AdminData extends SiteData {
+  enquiries: Enquiry[]; hasAccessCode: boolean;
+  loginActivity: LoginActivity[]; users: AdminUser[];
+}
 
 export async function call<T>(action: string, args: Record<string, unknown> = {}): Promise<T> {
   const res = await fetch("/actions", {

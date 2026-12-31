@@ -794,7 +794,7 @@ function AdminApp() {
 
   const tabs = [
     ["overview", "Overview"], ["enquiries", `Enquiries (${data?.enquiries.filter((e) => e.status === "new").length ?? 0})`],
-    ["packages", "Packages"], ["channels", "Channels"], ["blog", "Blog"], ["popup", "Popup"], ["access", "Access"],
+    ["packages", "Packages"], ["channels", "Channels"], ["blog", "Blog"], ["popup", "Popup"], ["activity", "Login Activity"], ["settings", "Settings"],
   ] as const;
 
   return (
@@ -827,6 +827,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
   const [post, setPost] = useState<Partial<BlogPost>>({});
   const [popup, setPopup] = useState(data.popup || {});
   const [accessCode, setAccessCode] = useState("");
+  const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [error, setError] = useState("");
 
   useEffect(() => { setPopup(data.popup || {}); }, [data.popup]);
@@ -843,7 +844,9 @@ function AdminPanels({ tab, data, token, reload, flash }: {
   };
 
   if (tab === "overview") {
+    const logins = data.loginActivity || [];
     return (
+      <>
       <div className="admin-grid">
         {[
           [Package, data.packages.length, "Packages"],
@@ -852,6 +855,8 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           [MessageCircle, data.enquiries.length, "Enquiries"],
           [Zap, data.enquiries.filter((e) => e.status === "new").length, "New Enquiries"],
           [LayoutDashboard, data.popup?.enabled ? 1 : 0, "Welcome Popup On"],
+          [ShieldCheck, logins.filter((l) => l.result === "success").length, "Successful Logins"],
+          [Lock, logins.filter((l) => l.result === "failed").length, "Failed Login Attempts"],
         ].map(([Icon, num, label]) => {
           const I = Icon as typeof Package;
           return (
@@ -864,6 +869,76 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           Sample packages, channels and blog posts are marked Sample on the website. Edit them here with your
           real rates and channels, and untick “Sample” when they are final.
         </p>
+      </div>
+      <section className="card admin-section">
+        <h3>Recent Login Activity</h3>
+        {logins.length === 0 ? <p className="muted">No login attempts recorded yet.</p> : (
+          <div className="admin-list compact">
+            {logins.slice(0, 5).map((l) => (
+              <article key={l.id} className="activity-row">
+                <span className={`status ${l.result === "success" ? "status-done" : "status-failed"}`}>{l.result}</span>
+                <span className="activity-main"><strong>{l.email || "Access code"}</strong>
+                  <small>{new Date(l.createdAt).toLocaleString()} • {l.method.replace("_", " ")}{l.ip ? ` • ${l.ip}` : ""}</small></span>
+              </article>
+            ))}
+          </div>
+        )}
+      </section>
+      </>
+    );
+  }
+
+  if (tab === "activity") {
+    const logins = data.loginActivity || [];
+    const contacts = new Map<string, { label: string; detail: string; when: number }>();
+    (data.users || []).forEach((u) => contacts.set(u.email.toLowerCase(), {
+      label: u.email, detail: `${u.name}${u.isAdmin ? " • Admin account" : " • User account"}`, when: u.createdAt,
+    }));
+    data.enquiries.forEach((e) => {
+      const c = (e.contact || "").trim();
+      if (c && !contacts.has(c.toLowerCase())) contacts.set(c.toLowerCase(), {
+        label: c, detail: `${e.name} • Enquiry${e.packageName ? ` • ${e.packageName}` : ""}`, when: e.createdAt,
+      });
+    });
+    return (
+      <div className="admin-stack">
+        {error && <p className="form-error">{error}</p>}
+        <section className="card admin-section">
+          <h3>Login Activity</h3>
+          <p className="muted">Every admin login attempt is recorded here, newest first — successful and failed.</p>
+          {logins.length === 0 ? <p className="muted">No login attempts recorded yet.</p> : (
+            <div className="admin-list compact">
+              {logins.map((l) => (
+                <article key={l.id} className="activity-row">
+                  <span className={`status ${l.result === "success" ? "status-done" : "status-failed"}`}>{l.result}</span>
+                  <span className="activity-main">
+                    <strong>{l.email || "Access code"}</strong>
+                    <small>{new Date(l.createdAt).toLocaleString()} • {l.method.replace("_", " ")}{l.ip ? ` • IP ${l.ip}` : ""}</small>
+                    {l.userAgent && <small className="ua">{l.userAgent}</small>}
+                  </span>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="card admin-section">
+          <h3>Saved Emails & Contacts</h3>
+          <p className="muted">Admin/user accounts and contacts saved from enquiries.</p>
+          {contacts.size === 0 ? <p className="muted">No saved contacts yet.</p> : (
+            <div className="admin-list compact">
+              {[...contacts.values()].sort((a, b) => b.when - a.when).map((c) => (
+                <article key={c.label} className="activity-row">
+                  <span className="activity-main">
+                    {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.label)
+                      ? <a className="text-link" href={`mailto:${c.label}`}>{c.label}</a>
+                      : <strong>{c.label}</strong>}
+                    <small>{c.detail} • {new Date(c.when).toLocaleDateString()}</small>
+                  </span>
+                </article>
+              ))}
+            </div>
+          )}
+        </section>
       </div>
     );
   }
@@ -1016,22 +1091,49 @@ function AdminPanels({ tab, data, token, reload, flash }: {
   }
 
   return (
-    <form className="card admin-form narrow" onSubmit={(e) => {
-      e.preventDefault();
-      act("adminSetAccessCode", { code: accessCode }, "Access code saved. Keep it secret.").then(() => setAccessCode(""));
-    }}>
-      <h3>Admin Access Code</h3>
-      {error && <p className="form-error">{error}</p>}
-      <p className="muted">
-        {data.hasAccessCode
-          ? "An access code is set. You can unlock the panel with it from the Access Code tab."
-          : "No access code is set yet. Set one to unlock the panel without email and password."}
-        {" "}The code is stored hashed, wrong tries lock unlocking for 15 minutes, and sessions expire after 12 hours.
-      </p>
-      <label>New access code (8+ characters)
-        <input type="password" required minLength={8} value={accessCode} onChange={(e) => setAccessCode(e.target.value)} placeholder="••••••••" />
-      </label>
-      <button className="btn btn-green full" type="submit"><Lock size={16} /> Save Access Code</button>
-    </form>
+    <div className="admin-stack">
+      <form className="card admin-form narrow" onSubmit={(e) => {
+        e.preventDefault();
+        act("adminChangePassword", { ...pw }, "Password changed. Other sessions have been signed out.")
+          .then(() => setPw({ currentPassword: "", newPassword: "", confirmPassword: "" }));
+      }}>
+        <h3>Settings — Change Password</h3>
+        {error && <p className="form-error">{error}</p>}
+        <p className="muted">
+          Change your admin password here. Note: on Render, if the site is redeployed and the database is
+          reset, the owner account is recreated from the OWNER_EMAIL / OWNER_PASSWORD environment variables,
+          so update OWNER_PASSWORD there too if you want the new password to survive a redeploy.
+        </p>
+        <label>Current password
+          <input type="password" required value={pw.currentPassword}
+            onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} placeholder="••••••••" />
+        </label>
+        <label>New password (8+ characters)
+          <input type="password" required minLength={8} value={pw.newPassword}
+            onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="••••••••" />
+        </label>
+        <label>Confirm new password
+          <input type="password" required minLength={8} value={pw.confirmPassword}
+            onChange={(e) => setPw({ ...pw, confirmPassword: e.target.value })} placeholder="••••••••" />
+        </label>
+        <button className="btn btn-green full" type="submit"><Lock size={16} /> Change Password</button>
+      </form>
+      <form className="card admin-form narrow" onSubmit={(e) => {
+        e.preventDefault();
+        act("adminSetAccessCode", { code: accessCode }, "Access code saved. Keep it secret.").then(() => setAccessCode(""));
+      }}>
+        <h3>Admin Access Code</h3>
+        <p className="muted">
+          {data.hasAccessCode
+            ? "An access code is set. You can unlock the panel with it from the Access Code tab."
+            : "No access code is set yet. Set one to unlock the panel without email and password."}
+          {" "}The code is stored hashed, wrong tries lock unlocking for 15 minutes, and sessions expire after 12 hours.
+        </p>
+        <label>New access code (8+ characters)
+          <input type="password" required minLength={8} value={accessCode} onChange={(e) => setAccessCode(e.target.value)} placeholder="••••••••" />
+        </label>
+        <button className="btn btn-green full" type="submit"><Lock size={16} /> Save Access Code</button>
+      </form>
+    </div>
   );
 }

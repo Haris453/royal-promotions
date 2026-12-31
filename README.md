@@ -18,7 +18,7 @@ modules required. Contact / orders run through the WhatsApp icon buttons on the 
   clearly marked **Sample** until replaced in the admin panel.
 - **Admin Panel only at the separate path `/royal-admin-panel`** — it is
   never linked from the website. Phone-friendly tabs for overview,
-  enquiries, packages, channels, blog, popup and access code.
+  enquiries, packages, channels, blog, popup, login activity and settings.
 
 ## Run locally
 
@@ -59,6 +59,15 @@ npm start
   **OWNER SETUP / RECOVERY CODE** (also saved in
   `data/admin-setup-code.txt`). Use it at `/royal-admin-panel` for first
   setup or to reset a forgotten owner password.
+- The panel records every admin **login attempt** (successful and failed,
+  with email, time, IP and browser) under **Login Activity**, together
+  with saved account/enquiry emails. **Settings** lets you change the
+  admin password (current password required; other sessions are signed
+  out) and set/change the access code. A password changed in Settings is
+  stored hashed in the database and keeps working until a redeploy wipes
+  the database — then the owner is recreated from `OWNER_PASSWORD`, so
+  update that environment variable too if you want the new password to
+  survive redeploys.
 - Inside the panel you can also set an **access code** (8+ characters,
   stored hashed; 5 wrong tries lock unlocking for 15 minutes; sessions
   expire after 12 hours).

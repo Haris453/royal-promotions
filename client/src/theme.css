@@ -512,6 +512,45 @@ body:has(.admin-shell.wide) { background: #f6fbf7; }
 .status-new { background: #fef3c7; color: #92400e; }
 .status-done { background: var(--mint-2); color: var(--deep); }
 
+
+/* ---------- admin professional polish ---------- */
+.admin-shell.wide { padding: clamp(0.8rem, 3vw, 1.6rem); }
+.admin-head {
+  background: linear-gradient(135deg, #061f12, var(--deep) 60%, #14532d);
+  border: 1px solid rgba(245,197,66,0.45); color: #fff;
+}
+.admin-head .admin-brand strong { color: #fff; }
+.admin-head .admin-brand small { color: #cdeeda; overflow-wrap: anywhere; }
+.admin-tabs { position: sticky; top: 0; z-index: 20; background: #f6fbf7; }
+.admin-tabs button { box-shadow: 0 4px 14px rgba(11,93,52,0.08); }
+.admin-tabs button.active { background: linear-gradient(135deg, var(--green-bright), var(--deep)); box-shadow: 0 8px 20px rgba(11,93,52,0.3); }
+.admin-stat { border-top: 4px solid var(--gold-light); min-width: 0; }
+.admin-stat:nth-child(even) { border-top-color: var(--green); }
+.admin-stack { display: flex; flex-direction: column; gap: 1.2rem; min-width: 0; }
+.admin-section { margin-top: 1.2rem; min-width: 0; }
+.admin-stack .admin-section { margin-top: 0; }
+.admin-section h3 { color: var(--deep); margin-top: 0; }
+.admin-list.compact { gap: 0.6rem; }
+.activity-row {
+  display: flex; gap: 0.8rem; align-items: flex-start; min-width: 0;
+  background: #fbfefc; border: 1px solid var(--border); border-radius: 14px; padding: 0.8rem 1rem;
+}
+.activity-main { min-width: 0; flex: 1; }
+.activity-main strong, .activity-main a { overflow-wrap: anywhere; }
+.activity-main small { display: block; color: var(--grey); margin-top: 0.15rem; overflow-wrap: anywhere; }
+.activity-main small.ua { font-size: 0.78rem; opacity: 0.85; }
+.status-failed { background: #fee2e2; color: #b91c1c; }
+.admin-item, .admin-item > div { min-width: 0; }
+.admin-item strong, .admin-item small, .admin-item p { overflow-wrap: anywhere; }
+@media (max-width: 560px) {
+  .admin-shell.wide { padding: 0.7rem; }
+  .admin-head { padding: 0.8rem; }
+  .admin-head-actions { width: 100%; }
+  .admin-head-actions .btn { flex: 1; justify-content: center; min-height: 48px; }
+  .activity-row { flex-direction: column; gap: 0.45rem; }
+  .admin-form.narrow { max-width: 100%; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1024px) {
   .nav { display: none; }

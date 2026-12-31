@@ -101,6 +101,15 @@ CREATE TABLE IF NOT EXISTS admin_security (
   locked_until INTEGER NOT NULL DEFAULT 0
 );
 INSERT OR IGNORE INTO admin_security (id) VALUES (1);
+CREATE TABLE IF NOT EXISTS login_activity (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  email TEXT NOT NULL DEFAULT '',
+  method TEXT NOT NULL DEFAULT 'password',
+  result TEXT NOT NULL DEFAULT 'failed',
+  ip TEXT NOT NULL DEFAULT '',
+  user_agent TEXT NOT NULL DEFAULT '',
+  created_at INTEGER NOT NULL
+);
 `);
 
 // ---------- helpers ----------
@@ -131,6 +140,14 @@ function int(v: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+type ReqMeta = { ip: string; userAgent: string };
+function logLogin(email: string, method: string, result: "success" | "failed", meta?: ReqMeta) {
+  try {
+    run("INSERT INTO login_activity (email,method,result,ip,user_agent,created_at) VALUES (?,?,?,?,?,?)",
+      str(email,160).toLowerCase(), method, result, str(meta?.ip,80), str(meta?.userAgent,300), Date.now());
+    run("DELETE FROM login_activity WHERE id NOT IN (SELECT id FROM login_activity ORDER BY id DESC LIMIT 500)");
+  } catch {}
+}
 
 // ---------- sample seed (clearly marked Sample, seeded once) ----------
 function seedSampleData() {
@@ -312,7 +329,7 @@ function popupSettings() {
 }
 
 // ---------- actions ----------
-const Actions: Record<string, (args: Row) => unknown> = {
+const Actions: Record<string, (args: Row, meta: ReqMeta) => unknown> = {
   getSiteData() {
     return { packages: publicPackages(), channels: publicChannels(), blogPosts: publicBlog(), popup: popupSettings() };
   },
@@ -338,38 +355,45 @@ const Actions: Record<string, (args: Row) => unknown> = {
     };
   },
 
-  adminLogin(args) {
-    checkAccessCodeLock();
+  adminLogin(args, meta) {
     const email = str(args.email, 160).toLowerCase();
+    try { checkAccessCodeLock(); } catch (e) { logLogin(email, "password", "failed", meta); throw e; }
     const password = typeof args.password === "string" ? args.password : "";
     const user = one("SELECT * FROM users WHERE email=? LIMIT 1", email);
     if (!user || !Number(user.is_admin) || !safeEqual(hashPassword(password, String(user.salt)), String(user.password_hash))) {
       registerFailedAttempt();
+      logLogin(email, "password", "failed", meta);
       throw new Error("Email or password is incorrect.");
     }
     run("UPDATE admin_security SET failed_attempts=0 WHERE id=1");
+    logLogin(email, "password", "success", meta);
     return { token: createSession(Number(user.id)), email: String(user.email), name: String(user.name) };
   },
 
-  adminUnlock(args) {
-    const sec = checkAccessCodeLock();
+  adminUnlock(args, meta) {
+    let sec: Row;
+    try { sec = checkAccessCodeLock(); } catch (e) { logLogin("", "access_code", "failed", meta); throw e; }
     const code = typeof args.code === "string" ? args.code : "";
-    if (!sec.access_code_hash) throw new Error("No access code has been set yet. Sign in with the owner email and password.");
+    if (!sec.access_code_hash) { logLogin("", "access_code", "failed", meta); throw new Error("No access code has been set yet. Sign in with the owner email and password."); }
     if (!safeEqual(hashPassword(code, String(sec.access_code_salt)), String(sec.access_code_hash))) {
       registerFailedAttempt();
+      logLogin("", "access_code", "failed", meta);
       throw new Error("Access code is incorrect.");
     }
     const admin = one("SELECT id,email,name FROM users WHERE is_admin=1 ORDER BY id ASC LIMIT 1");
-    if (!admin) throw new Error("No admin account exists yet.");
+    if (!admin) { logLogin("", "access_code", "failed", meta); throw new Error("No admin account exists yet."); }
     run("UPDATE admin_security SET failed_attempts=0 WHERE id=1");
+    logLogin(String(admin.email), "access_code", "success", meta);
     return { token: createSession(Number(admin.id)), email: String(admin.email), name: String(admin.name) };
   },
 
-  claimAdmin(args) {
-    checkAccessCodeLock();
+  claimAdmin(args, meta) {
+    const claimEmail = str(args.email, 160).toLowerCase();
+    try { checkAccessCodeLock(); } catch (e) { logLogin(claimEmail, "setup", "failed", meta); throw e; }
     const code = typeof args.code === "string" ? args.code : "";
     if (!process.env.ADMIN_SETUP_CODE || !safeEqual(code, process.env.ADMIN_SETUP_CODE)) {
       registerFailedAttempt();
+      logLogin(claimEmail, "setup", "failed", meta);
       throw new Error("Setup code is incorrect.");
     }
     if (one("SELECT id FROM users WHERE is_admin=1 LIMIT 1")) {
@@ -393,14 +417,17 @@ const Actions: Record<string, (args: Row) => unknown> = {
       id = Number(res.lastInsertRowid);
     }
     run("UPDATE admin_security SET failed_attempts=0 WHERE id=1");
+    logLogin(email, "setup", "success", meta);
     return { token: createSession(id), email, name };
   },
 
-  resetOwnerPassword(args) {
-    checkAccessCodeLock();
+  resetOwnerPassword(args, meta) {
+    const resetEmail = str(args.email, 160).toLowerCase();
+    try { checkAccessCodeLock(); } catch (e) { logLogin(resetEmail, "password_reset", "failed", meta); throw e; }
     const code = typeof args.code === "string" ? args.code : "";
     if (!process.env.ADMIN_SETUP_CODE || !safeEqual(code, process.env.ADMIN_SETUP_CODE)) {
       registerFailedAttempt();
+      logLogin(resetEmail, "password_reset", "failed", meta);
       throw new Error("Recovery code is incorrect.");
     }
     const email = str(args.email, 160).toLowerCase();
@@ -412,6 +439,7 @@ const Actions: Record<string, (args: Row) => unknown> = {
     run("UPDATE users SET password_hash=?, salt=? WHERE id=?", hashPassword(password, salt), salt, user.id);
     run("DELETE FROM sessions WHERE user_id=?", user.id);
     run("UPDATE admin_security SET failed_attempts=0 WHERE id=1");
+    logLogin(email, "password_reset", "success", meta);
     return { ok: true };
   },
 
@@ -432,6 +460,13 @@ const Actions: Record<string, (args: Row) => unknown> = {
         packageName: r.package_name, message: r.message, status: r.status, createdAt: r.created_at,
       })),
       hasAccessCode: !!one("SELECT access_code_hash FROM admin_security WHERE id=1")?.access_code_hash,
+      loginActivity: all("SELECT id,email,method,result,ip,user_agent,created_at FROM login_activity ORDER BY id DESC LIMIT 100").map((r) => ({
+        id: r.id, email: r.email, method: r.method, result: r.result, ip: r.ip,
+        userAgent: r.user_agent, createdAt: r.created_at,
+      })),
+      users: all("SELECT id,name,email,is_admin,created_at FROM users ORDER BY id ASC").map((r) => ({
+        id: r.id, name: r.name, email: r.email, isAdmin: !!Number(r.is_admin), createdAt: r.created_at,
+      })),
     };
   },
 
@@ -518,6 +553,26 @@ const Actions: Record<string, (args: Row) => unknown> = {
     run("DELETE FROM enquiries WHERE id=?", int(args.id));
     return { ok: true };
   },
+  adminChangePassword(args, meta) {
+    const admin = requireAdmin(args);
+    const current = typeof args.currentPassword === "string" ? args.currentPassword : "";
+    const next = typeof args.newPassword === "string" ? args.newPassword : "";
+    const confirm = typeof args.confirmPassword === "string" ? args.confirmPassword : "";
+    const user = one("SELECT * FROM users WHERE id=? LIMIT 1", admin.id)!;
+    if (!safeEqual(hashPassword(current, String(user.salt)), String(user.password_hash))) {
+      logLogin(String(admin.email), "password_change", "failed", meta);
+      throw new Error("Current password is incorrect.");
+    }
+    if (next.length < 8) throw new Error("New password must be at least 8 characters.");
+    if (next !== confirm) throw new Error("New password and confirmation do not match.");
+    if (next === current) throw new Error("New password must be different from the current password.");
+    const salt = randomBytes(16).toString("hex");
+    run("UPDATE users SET password_hash=?, salt=? WHERE id=?", hashPassword(next, salt), salt, admin.id);
+    // Keep this session, sign out everywhere else.
+    run("DELETE FROM sessions WHERE user_id=? AND token_hash<>?", admin.id, tokenHash(String(args.token)));
+    logLogin(String(admin.email), "password_change", "success", meta);
+    return { ok: true };
+  },
   adminSetAccessCode(args) {
     requireAdmin(args);
     const code = typeof args.code === "string" ? args.code : "";
@@ -565,7 +620,9 @@ const server = createServer((req, res) => {
         const { action, args } = JSON.parse(raw || "{}") as { action?: string; args?: Row };
         const handler = action ? Actions[action] : undefined;
         if (!handler) return sendJson(res, 404, { error: "Unknown action" });
-        return sendJson(res, 200, handler(args ?? {}));
+        const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+        const meta: ReqMeta = { ip: fwd || req.socket.remoteAddress || "", userAgent: String(req.headers["user-agent"] || "") };
+        return sendJson(res, 200, handler(args ?? {}, meta));
       } catch (err) {
         return sendJson(res, 400, { error: err instanceof Error ? err.message : "Server error" });
       }
