@@ -4,14 +4,17 @@ export interface Pkg {
 }
 export interface Channel {
   id: number; name: string; category: string; followers: string;
-  description: string; isSample: boolean;
+  description: string; linkUrl: string; dpUrl: string; isSample: boolean;
 }
 export interface BlogPost {
   id: number; title: string; excerpt: string; body: string; tag: string;
   isSample: boolean; createdAt: number;
 }
 export interface Popup { enabled?: boolean; title?: string; body?: string; buttonText?: string }
-export interface SiteData { packages: Pkg[]; channels: Channel[]; blogPosts: BlogPost[]; popup: Popup }
+export interface SiteData {
+  packages: Pkg[]; channels: Channel[]; blogPosts: BlogPost[]; popup: Popup;
+  whatsappChannelLink: string; whatsappChannelDp: string;
+}
 export interface Enquiry {
   id: number; name: string; contact: string; channelName: string;
   packageName: string; message: string; status: string; createdAt: number;
@@ -36,3 +39,5 @@ export async function call<T>(action: string, args: Record<string, unknown> = {}
   if (!res.ok) throw new Error((data as { error?: string }).error || "Something went wrong. Please try again.");
   return data as T;
 }
+
+export interface ChannelPreview { link: string; name: string; dpUrl: string }

@@ -68,6 +68,15 @@ npm start
   the database — then the owner is recreated from `OWNER_PASSWORD`, so
   update that environment variable too if you want the new password to
   survive redeploys.
+- **WhatsApp Channel link:** in **Settings → WhatsApp Channel Link**,
+  paste your channel link (`https://whatsapp.com/channel/...`) and a
+  “Join Our WhatsApp Channel” button appears in the Featured Channels
+  section and footer (clear the field to remove it). Each featured
+  channel in **Channels** also has its own **WhatsApp Channel Link**
+  field — paste the link and the channel **DP and name are fetched
+  automatically** (editable before saving; if WhatsApp blocks the
+  fetch, type the name yourself and save anyway). Cards show the round
+  DP with a “Join Channel” button.
 - Inside the panel you can also set an **access code** (8+ characters,
   stored hashed; 5 wrong tries lock unlocking for 15 minutes; sessions
   expire after 12 hours).

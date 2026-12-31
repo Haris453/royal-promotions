@@ -5,7 +5,7 @@ import {
   Package, Pencil, Plus, Search, Send, ShieldCheck, Sparkles, Star, Target,
   Trash2, TrendingUp, Twitter, Users, X, Youtube, Zap,
 } from "lucide-react";
-import { call, type AdminData, type BlogPost, type Channel, type Pkg, type SiteData } from "./api";
+import { call, type AdminData, type BlogPost, type Channel, type ChannelPreview, type Pkg, type SiteData } from "./api";
 import { LOGO } from "./assets/logo";
 import { WHATSAPP_ICON } from "./assets/whatsapp-icon";
 
@@ -160,7 +160,7 @@ function SiteApp() {
   const [enquiry, setEnquiry] = useState({ name: "", contact: "", channelName: "", packageName: "", message: "" });
 
   useEffect(() => {
-    call<SiteData>("getSiteData").then(setData).catch(() => setData({ packages: [], channels: [], blogPosts: [], popup: {} }));
+    call<SiteData>("getSiteData").then(setData).catch(() => setData({ packages: [], channels: [], blogPosts: [], popup: {}, whatsappChannelLink: "", whatsappChannelDp: "" }));
     const t = setTimeout(() => setPreloaded(true), 900);
     return () => clearTimeout(t);
   }, []);
@@ -213,6 +213,8 @@ function SiteApp() {
   const packages = data?.packages ?? [];
   const channels = data?.channels ?? [];
   const posts = data?.blogPosts ?? [];
+  const channelLink = data?.whatsappChannelLink || "";
+  const channelDp = data?.whatsappChannelDp || "";
 
   return (
     <div className="site">
@@ -483,17 +485,34 @@ function SiteApp() {
                 <p className="eyebrow"><span />Featured Channels<span /></p>
                 <h2>Channels Growing With Royal Promotions</h2>
                 <p className="section-sub">A showcase of channel styles we promote. Sample channels are marked clearly.</p>
+                {channelLink && (
+                  <p className="join-channel-row">
+                    <a className="btn btn-green btn-lg shine" href={channelLink} target="_blank" rel="noreferrer">
+                      {channelDp
+                        ? <img className="join-channel-dp" src={channelDp} alt="" width={30} height={30} />
+                        : <WhatsAppIcon size={24} />}
+                      Join Our WhatsApp Channel
+                    </a>
+                  </p>
+                )}
               </Reveal>
               <div className="carousel" aria-label="Featured channels">
                 <div className="carousel-track">
                   {[...channels, ...channels].map((c, i) => (
                     <article className="channel-card" key={`${c.id}-${i}`}>
-                      <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>
+                      {c.dpUrl
+                        ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={72} height={72} loading="lazy" />
+                        : <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>}
                       <h3>{c.name}</h3>
                       <small>{c.category}</small>
                       <span className="followers"><Users size={14} /> {c.followers} followers</span>
                       {c.isSample && <span className="sample-badge">Sample</span>}
-                      <a className="btn btn-green btn-sm full" href={wa(`Assalam o Alaikum Royal Promotions! I want my channel featured like "${c.name}".`)} target="_blank" rel="noreferrer">
+                      {c.linkUrl && (
+                        <a className="btn btn-green btn-sm full" href={c.linkUrl} target="_blank" rel="noreferrer">
+                          <WhatsAppIcon size={18} /> Join Channel
+                        </a>
+                      )}
+                      <a className={`btn btn-sm full ${c.linkUrl ? "btn-outline" : "btn-green"}`} href={wa(`Assalam o Alaikum Royal Promotions! I want my channel featured like "${c.name}".`)} target="_blank" rel="noreferrer">
                         Get Featured
                       </a>
                     </article>
@@ -653,6 +672,14 @@ function SiteApp() {
             <a className="footer-wa" href={wa("Assalam o Alaikum Royal Promotions! I want to promote my WhatsApp Channel.")} target="_blank" rel="noreferrer">
               <WhatsAppIcon size={22} /> Chat on WhatsApp
             </a>
+            {channelLink && (
+              <a className="footer-wa" href={channelLink} target="_blank" rel="noreferrer">
+                {channelDp
+                  ? <img className="join-channel-dp" src={channelDp} alt="" width={26} height={26} />
+                  : <WhatsAppIcon size={22} />}
+                Join Our WhatsApp Channel
+              </a>
+            )}
           </div>
         </div>
         <div className="footer-bottom">
@@ -826,11 +853,17 @@ function AdminPanels({ tab, data, token, reload, flash }: {
   const [chan, setChan] = useState<Partial<Channel>>({});
   const [post, setPost] = useState<Partial<BlogPost>>({});
   const [popup, setPopup] = useState(data.popup || {});
+  const [channelLink, setChannelLink] = useState(data.whatsappChannelLink || "");
+  const [channelDp, setChannelDp] = useState(data.whatsappChannelDp || "");
+  const [previewMsg, setPreviewMsg] = useState("");
+  const [fetchingPreview, setFetchingPreview] = useState(false);
   const [accessCode, setAccessCode] = useState("");
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [error, setError] = useState("");
 
   useEffect(() => { setPopup(data.popup || {}); }, [data.popup]);
+  useEffect(() => { setChannelLink(data.whatsappChannelLink || ""); }, [data.whatsappChannelLink]);
+  useEffect(() => { setChannelDp(data.whatsappChannelDp || ""); }, [data.whatsappChannelDp]);
 
   const act = async (action: string, args: Record<string, unknown>, msg: string) => {
     setError("");
@@ -840,6 +873,25 @@ function AdminPanels({ tab, data, token, reload, flash }: {
       flash(msg);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+    }
+  };
+
+  // Paste a WhatsApp Channel link -> auto-fetch its DP + name (editable).
+  const fetchPreview = async (link: string, apply: (p: ChannelPreview) => void) => {
+    const trimmed = link.trim();
+    if (!/^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]+\/?$/.test(trimmed)) return;
+    setFetchingPreview(true);
+    setPreviewMsg("Fetching channel DP and name from WhatsApp...");
+    try {
+      const preview = await call<ChannelPreview>("adminFetchChannelPreview", { token, link: trimmed });
+      apply(preview);
+      setPreviewMsg(preview.dpUrl
+        ? `DP fetched${preview.name ? ` for “${preview.name}”` : ""} — check it below, then save.`
+        : "Channel name fetched, but no DP was returned — you can still save.");
+    } catch (err) {
+      setPreviewMsg(err instanceof Error ? err.message : "Could not fetch the DP automatically. You can still save the link.");
+    } finally {
+      setFetchingPreview(false);
     }
   };
 
@@ -1020,6 +1072,34 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           <label>Category<input value={chan.category || ""} onChange={(e) => setChan({ ...chan, category: e.target.value })} placeholder="News, Business, Education..." /></label>
           <label>Followers<input value={chan.followers || ""} onChange={(e) => setChan({ ...chan, followers: e.target.value })} placeholder="25,000+" /></label>
           <label>Description<input value={chan.description || ""} onChange={(e) => setChan({ ...chan, description: e.target.value })} /></label>
+          <label>WhatsApp Channel Link
+            <input type="url" inputMode="url" value={chan.linkUrl || ""}
+              onChange={(e) => setChan({ ...chan, linkUrl: e.target.value })}
+              onPaste={(e) => {
+                const pasted = e.clipboardData.getData("text");
+                setTimeout(() => fetchPreview(pasted, (p) => setChan((prev) => ({
+                  ...prev, linkUrl: p.link, dpUrl: p.dpUrl || prev.dpUrl,
+                  name: p.name || prev.name,
+                }))), 0);
+              }}
+              onBlur={(e) => fetchPreview(e.target.value, (p) => setChan((prev) => ({
+                ...prev, linkUrl: p.link, dpUrl: p.dpUrl || prev.dpUrl,
+                name: prev.name || p.name,
+              })))}
+              placeholder="Paste https://whatsapp.com/channel/0029Vb..." />
+            <small className="muted">
+              Paste the link and the channel DP + name will be fetched automatically. Visitors will see the
+              round DP and a “Join Channel” button on this channel's card. Leave empty if there is no link yet.
+            </small>
+          </label>
+          {(fetchingPreview || previewMsg) && <p className="muted">{previewMsg}</p>}
+          {chan.dpUrl && (
+            <p className="dp-preview">
+              <img className="channel-avatar channel-dp" src={chan.dpUrl} alt="Channel DP preview" width={64} height={64} />
+              <span><strong>{chan.name || "Channel"}</strong><small className="muted">DP preview — save to apply it on the website.</small></span>
+              <button className="btn btn-outline btn-sm" type="button" onClick={() => setChan({ ...chan, dpUrl: "" })}>Remove DP</button>
+            </p>
+          )}
           <label className="check-label"><input type="checkbox" checked={!!chan.isSample} onChange={(e) => setChan({ ...chan, isSample: e.target.checked })} /> Mark as Sample</label>
           <button className="btn btn-green full" type="submit"><Plus size={16} /> Save Channel</button>
           {chan.id && <button className="btn btn-outline full" type="button" onClick={() => setChan({})}>Cancel edit</button>}
@@ -1027,8 +1107,13 @@ function AdminPanels({ tab, data, token, reload, flash }: {
         <div className="admin-list">
           {data.channels.map((c) => (
             <article key={c.id} className="card admin-item">
-              <div><strong>{c.name}</strong>{c.isSample && <span className="sample-badge">Sample</span>}
-                <small>{c.category} • {c.followers} followers</small></div>
+              <div>{c.dpUrl && <img className="admin-dp-thumb" src={c.dpUrl} alt="" width={36} height={36} loading="lazy" />}
+                <strong>{c.name}</strong>{c.isSample && <span className="sample-badge">Sample</span>}
+                <small>{c.category} • {c.followers} followers</small>
+                {c.linkUrl
+                  ? <small className="admin-link-line"><a className="text-link" href={c.linkUrl} target="_blank" rel="noreferrer">{c.linkUrl}</a></small>
+                  : <small className="admin-link-line muted">No channel link set</small>}
+              </div>
               <div className="admin-item-actions">
                 <button className="btn btn-outline btn-sm" onClick={() => setChan({ ...c })}><Pencil size={15} /> Edit</button>
                 <button className="btn btn-danger btn-sm" aria-label="Delete channel" onClick={() => act("adminDeleteChannel", { id: c.id }, "Channel deleted.")}><Trash2 size={15} /></button>
@@ -1092,6 +1177,49 @@ function AdminPanels({ tab, data, token, reload, flash }: {
 
   return (
     <div className="admin-stack">
+      <form className="card admin-form narrow" onSubmit={(e) => {
+        e.preventDefault();
+        act("adminSaveChannelLink", { link: channelLink, dpUrl: channelLink.trim() ? channelDp : "" },
+          channelLink.trim() ? "WhatsApp Channel link saved. The Join button is now on the website." : "WhatsApp Channel link removed from the website.");
+      }}>
+        <h3>Settings — WhatsApp Channel Link</h3>
+        {error && <p className="form-error">{error}</p>}
+        <p className="muted">
+          Paste your WhatsApp Channel link here. A “Join Our WhatsApp Channel” button will appear in the
+          Featured Channels section and the footer. Leave the field empty and save to remove the button.
+        </p>
+        <label>WhatsApp Channel Link
+          <input type="url" inputMode="url" value={channelLink}
+            onChange={(e) => setChannelLink(e.target.value)}
+            onPaste={(e) => {
+              const pasted = e.clipboardData.getData("text");
+              setTimeout(() => fetchPreview(pasted, (p) => {
+                setChannelLink(p.link);
+                if (p.dpUrl) setChannelDp(p.dpUrl);
+              }), 0);
+            }}
+            onBlur={(e) => fetchPreview(e.target.value, (p) => {
+              setChannelLink(p.link);
+              if (p.dpUrl) setChannelDp(p.dpUrl);
+            })}
+            placeholder="Paste https://whatsapp.com/channel/0029Vb..." />
+          <small className="muted">Paste the link and your channel DP will be fetched automatically for the Join button.</small>
+        </label>
+        {(fetchingPreview || previewMsg) && <p className="muted">{previewMsg}</p>}
+        {channelDp && channelLink.trim() && (
+          <p className="dp-preview">
+            <img className="channel-avatar channel-dp" src={channelDp} alt="Channel DP preview" width={64} height={64} />
+            <span><strong>Channel DP</strong><small className="muted">DP preview — save to apply it on the Join button.</small></span>
+            <button className="btn btn-outline btn-sm" type="button" onClick={() => setChannelDp("")}>Remove DP</button>
+          </p>
+        )}
+        {data.whatsappChannelLink && (
+          <p className="muted admin-link-line">
+            Current link: <a className="text-link" href={data.whatsappChannelLink} target="_blank" rel="noreferrer">{data.whatsappChannelLink}</a>
+          </p>
+        )}
+        <button className="btn btn-green full" type="submit"><WhatsAppIcon size={18} /> Save Channel Link</button>
+      </form>
       <form className="card admin-form narrow" onSubmit={(e) => {
         e.preventDefault();
         act("adminChangePassword", { ...pw }, "Password changed. Other sessions have been signed out.")

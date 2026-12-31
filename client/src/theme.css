@@ -310,6 +310,15 @@ p { margin: 0 0 1em; }
 .channel-card small { color: var(--grey); }
 .followers { display: inline-flex; gap: 0.35rem; align-items: center; font-weight: 750; color: var(--deep); margin: 0.3rem 0 0.7rem; }
 .channel-card .sample-badge { margin: 0 0 0.7rem; }
+.channel-card .btn { margin-top: 0.45rem; }
+.join-channel-row { text-align: center; margin: 1.4rem 0 0.4rem; }
+.join-channel-row .btn { max-width: 100%; white-space: normal; text-align: center; }
+.admin-link-line { display: block; word-break: break-all; margin-top: 0.2rem; }
+.channel-dp { object-fit: cover; background: var(--mint); }
+.join-channel-dp { border-radius: 50%; object-fit: cover; flex: none; border: 2px solid rgba(255,255,255,0.85); }
+.dp-preview { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; margin: 0.4rem 0; }
+.dp-preview span { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.admin-dp-thumb { border-radius: 50%; object-fit: cover; vertical-align: middle; margin-right: 0.5rem; }
 
 /* ---------- pricing ---------- */
 .pricing { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.5rem; align-items: stretch; margin-top: 2.6rem; }

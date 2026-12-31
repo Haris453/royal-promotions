@@ -112,6 +112,17 @@ CREATE TABLE IF NOT EXISTS login_activity (
 );
 `);
 
+// Migration: featured channels can carry their WhatsApp Channel link + DP.
+{
+  const cols = db.prepare("PRAGMA table_info(channels)").all() as Array<Record<string, unknown>>;
+  if (!cols.some((c) => c.name === "link_url")) {
+    db.exec("ALTER TABLE channels ADD COLUMN link_url TEXT NOT NULL DEFAULT ''");
+  }
+  if (!cols.some((c) => c.name === "dp_url")) {
+    db.exec("ALTER TABLE channels ADD COLUMN dp_url TEXT NOT NULL DEFAULT ''");
+  }
+}
+
 // ---------- helpers ----------
 type Row = Record<string, unknown>;
 const one = (sql: string, ...p: unknown[]) =>
@@ -140,6 +151,87 @@ function int(v: unknown, fallback = 0) {
   return Number.isFinite(n) ? n : fallback;
 }
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const CHANNEL_LINK_RE = /^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]+\/?$/;
+// Empty means "no link" (clears it); anything else must be a real
+// WhatsApp Channel link like https://whatsapp.com/channel/0029Vb...
+function validChannelLink(v: unknown) {
+  const link = str(v, 300);
+  if (!link) return "";
+  if (!CHANNEL_LINK_RE.test(link)) {
+    throw new Error("Please enter a valid WhatsApp Channel link, like https://whatsapp.com/channel/0029Vb... — or leave it empty to remove the link.");
+  }
+  return link.replace(/\/$/, "");
+}
+// DP images come from WhatsApp's own CDN (og:image on the channel page).
+function validDpUrl(v: unknown) {
+  const url = str(v, 600);
+  if (!url) return "";
+  let parsed: URL;
+  try { parsed = new URL(url); } catch { throw new Error("Channel DP image link is not valid."); }
+  const host = parsed.hostname.toLowerCase();
+  const ok = parsed.protocol === "https:" &&
+    (host === "whatsapp.com" || host.endsWith(".whatsapp.com") ||
+     host === "whatsapp.net" || host.endsWith(".whatsapp.net"));
+  if (!ok) throw new Error("Channel DP image must come from WhatsApp. Paste the channel link again to fetch it automatically.");
+  return url;
+}
+function decodeEntities(s: string) {
+  return s
+    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_, d) => String.fromCodePoint(Number(d)))
+    .replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+}
+function metaContent(html: string, property: string) {
+  const esc = property.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const patterns = [
+    new RegExp(`<meta[^>]+property=["']${esc}["'][^>]+content=["']([^"']+)["']`, "i"),
+    new RegExp(`<meta[^>]+content=["']([^"']+)["'][^>]+property=["']${esc}["']`, "i"),
+  ];
+  for (const re of patterns) {
+    const m = html.match(re);
+    if (m) return decodeEntities(m[1].trim());
+  }
+  return "";
+}
+// Fetch a WhatsApp Channel page and read its public preview metadata:
+// og:title = channel name, og:image = channel DP. Only ever fetches a
+// validated whatsapp.com/channel URL. Throws a friendly error on any
+// failure so the admin can fill name/DP manually.
+async function fetchChannelPreview(link: string) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 8000);
+  let res: Response;
+  try {
+    res = await fetch(link, {
+      signal: ctrl.signal,
+      redirect: "follow",
+      headers: {
+        "user-agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        "accept-language": "en",
+      },
+    });
+  } catch {
+    throw new Error("Could not fetch the channel DP automatically. You can still save the link and type the channel name yourself.");
+  } finally {
+    clearTimeout(timer);
+  }
+  let finalHost = "";
+  try { finalHost = new URL(res.url).hostname.toLowerCase(); } catch {}
+  if (!res.ok || !(finalHost === "whatsapp.com" || finalHost.endsWith(".whatsapp.com"))) {
+    throw new Error("Could not fetch the channel DP automatically. You can still save the link and type the channel name yourself.");
+  }
+  const html = (await res.text()).slice(0, 600_000);
+  let name = metaContent(html, "og:title");
+  // og:title sometimes reads "<Channel> | WhatsApp Channel" — keep the name part.
+  name = name.replace(/\s*\|\s*WhatsApp Channel\s*$/i, "").replace(/\s+/g, " ").trim();
+  let dpUrl = metaContent(html, "og:image");
+  try { dpUrl = validDpUrl(dpUrl); } catch { dpUrl = ""; }
+  if (!name && !dpUrl) {
+    throw new Error("WhatsApp did not return a channel name or DP for this link. You can still save the link and type the channel name yourself.");
+  }
+  return { link, name: str(name, 160), dpUrl };
+}
 type ReqMeta = { ip: string; userAgent: string };
 function logLogin(email: string, method: string, result: "success" | "failed", meta?: ReqMeta) {
   try {
@@ -314,8 +406,19 @@ function publicPackages() {
 function publicChannels() {
   return all("SELECT * FROM channels ORDER BY sort_order ASC, id ASC").map((r) => ({
     id: r.id, name: r.name, category: r.category, followers: r.followers,
-    description: r.description, isSample: !!Number(r.is_sample),
+    description: r.description, linkUrl: String(r.link_url || ""),
+    dpUrl: String(r.dp_url || ""), isSample: !!Number(r.is_sample),
   }));
+}
+function whatsappChannelLink() {
+  const row = one("SELECT value FROM settings WHERE key='whatsapp_channel_link'");
+  const link = String(row?.value || "");
+  return CHANNEL_LINK_RE.test(link) ? link : "";
+}
+function whatsappChannelDp() {
+  if (!whatsappChannelLink()) return "";
+  const row = one("SELECT value FROM settings WHERE key='whatsapp_channel_dp'");
+  try { return validDpUrl(String(row?.value || "")); } catch { return ""; }
 }
 function publicBlog() {
   return all("SELECT * FROM blog_posts ORDER BY created_at DESC, id DESC").map((r) => ({
@@ -331,7 +434,11 @@ function popupSettings() {
 // ---------- actions ----------
 const Actions: Record<string, (args: Row, meta: ReqMeta) => unknown> = {
   getSiteData() {
-    return { packages: publicPackages(), channels: publicChannels(), blogPosts: publicBlog(), popup: popupSettings() };
+    return {
+      packages: publicPackages(), channels: publicChannels(), blogPosts: publicBlog(),
+      popup: popupSettings(), whatsappChannelLink: whatsappChannelLink(),
+      whatsappChannelDp: whatsappChannelDp(),
+    };
   },
 
   submitEnquiry(args) {
@@ -455,6 +562,8 @@ const Actions: Record<string, (args: Row, meta: ReqMeta) => unknown> = {
       channels: publicChannels(),
       blogPosts: publicBlog(),
       popup: popupSettings(),
+      whatsappChannelLink: whatsappChannelLink(),
+      whatsappChannelDp: whatsappChannelDp(),
       enquiries: all("SELECT * FROM enquiries ORDER BY created_at DESC, id DESC").map((r) => ({
         id: r.id, name: r.name, contact: r.contact, channelName: r.channel_name,
         packageName: r.package_name, message: r.message, status: r.status, createdAt: r.created_at,
@@ -497,12 +606,12 @@ const Actions: Record<string, (args: Row, meta: ReqMeta) => unknown> = {
     const name = str(args.name, 160);
     if (!name) throw new Error("Channel name is required.");
     const values = [name, str(args.category, 120), str(args.followers, 60), str(args.description, 500),
-      args.isSample ? 1 : 0, int(args.sortOrder)];
+      validChannelLink(args.linkUrl), validDpUrl(args.dpUrl), args.isSample ? 1 : 0, int(args.sortOrder)];
     if (args.id) {
-      run("UPDATE channels SET name=?,category=?,followers=?,description=?,is_sample=?,sort_order=? WHERE id=?",
+      run("UPDATE channels SET name=?,category=?,followers=?,description=?,link_url=?,dp_url=?,is_sample=?,sort_order=? WHERE id=?",
         ...values, int(args.id));
     } else {
-      run("INSERT INTO channels (name,category,followers,description,is_sample,sort_order,created_at) VALUES (?,?,?,?,?,?,?)",
+      run("INSERT INTO channels (name,category,followers,description,link_url,dp_url,is_sample,sort_order,created_at) VALUES (?,?,?,?,?,?,?,?,?)",
         ...values, Date.now());
     }
     return { ok: true };
@@ -541,6 +650,29 @@ const Actions: Record<string, (args: Row, meta: ReqMeta) => unknown> = {
     run("INSERT INTO settings (key,value) VALUES ('popup',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
       JSON.stringify(popup));
     return { ok: true };
+  },
+  async adminFetchChannelPreview(args) {
+    requireAdmin(args);
+    const link = validChannelLink(args.link);
+    if (!link) throw new Error("Please paste a WhatsApp Channel link first.");
+    return fetchChannelPreview(link);
+  },
+  adminSaveChannelLink(args) {
+    requireAdmin(args);
+    const link = validChannelLink(args.link);
+    const dpUrl = link ? validDpUrl(args.dpUrl) : "";
+    if (link) {
+      run("INSERT INTO settings (key,value) VALUES ('whatsapp_channel_link',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", link);
+      if (dpUrl) {
+        run("INSERT INTO settings (key,value) VALUES ('whatsapp_channel_dp',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", dpUrl);
+      } else {
+        run("DELETE FROM settings WHERE key='whatsapp_channel_dp'");
+      }
+    } else {
+      run("DELETE FROM settings WHERE key='whatsapp_channel_link'");
+      run("DELETE FROM settings WHERE key='whatsapp_channel_dp'");
+    }
+    return { ok: true, whatsappChannelLink: link, whatsappChannelDp: dpUrl };
   },
   adminSetEnquiryStatus(args) {
     requireAdmin(args);
@@ -615,14 +747,14 @@ const server = createServer((req, res) => {
       raw += chunk;
       if (raw.length > 1_000_000) req.destroy();
     });
-    req.on("end", () => {
+    req.on("end", async () => {
       try {
         const { action, args } = JSON.parse(raw || "{}") as { action?: string; args?: Row };
         const handler = action ? Actions[action] : undefined;
         if (!handler) return sendJson(res, 404, { error: "Unknown action" });
         const fwd = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
         const meta: ReqMeta = { ip: fwd || req.socket.remoteAddress || "", userAgent: String(req.headers["user-agent"] || "") };
-        return sendJson(res, 200, handler(args ?? {}, meta));
+        return sendJson(res, 200, await handler(args ?? {}, meta));
       } catch (err) {
         return sendJson(res, 400, { error: err instanceof Error ? err.message : "Server error" });
       }
