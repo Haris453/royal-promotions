@@ -12,6 +12,14 @@ import { WHATSAPP_ICON } from "./assets/whatsapp-icon";
 export const WA_NUMBER = "923552092694";
 const wa = (text: string) => `https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(text)}`;
 const money = (n: number) => "Rs " + n.toLocaleString("en-PK");
+const fmtDateTime = (t: number) => new Date(t).toLocaleString("en-GB", { day: "2-digit", month: "short", year: "numeric", hour: "numeric", minute: "2-digit", hour12: true });
+const fmtDate = (t: number) => new Date(t).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" });
+const deviceSummary = (ua?: string) => {
+  if (!ua) return "";
+  const os = /Android/i.test(ua) ? "Android" : /iPhone|iPad/i.test(ua) ? "iPhone/iPad" : /Windows/i.test(ua) ? "Windows" : /Macintosh|Mac OS/i.test(ua) ? "Mac" : /Linux/i.test(ua) ? "Linux" : "";
+  const br = /Edg\//i.test(ua) ? "Edge" : /OPR\/|Opera/i.test(ua) ? "Opera" : /Chrome\//i.test(ua) ? "Chrome" : /Firefox\//i.test(ua) ? "Firefox" : /Safari\//i.test(ua) ? "Safari" : "";
+  return [os, br].filter(Boolean).join(" • ") || "Unknown device";
+};
 
 export function WhatsAppIcon({ size = 28 }: { size?: number }) {
   return (
@@ -379,11 +387,11 @@ function SiteApp() {
               <p className="section-sub">Browse every channel available through Royal Promotions. Tap View Channel to open it, or Buy Now to message us on WhatsApp. Sample channels are marked clearly.</p>
               {channelLink && (
                 <p className="join-channel-row">
-                  <a className="btn btn-green btn-lg shine" href={channelLink} target="_blank" rel="noreferrer">
+                  <a className="btn btn-green btn-lg shine join-official-btn" href={channelLink} target="_blank" rel="noreferrer">
                     {channelDp
                       ? <img className="join-channel-dp" src={channelDp} alt="" width={30} height={30} />
                       : <WhatsAppIcon size={24} />}
-                    Join Our WhatsApp Channel
+                    Join Our Official WhatsApp Channel
                   </a>
                 </p>
               )}
@@ -599,11 +607,11 @@ function SiteApp() {
                 <p className="section-sub">A showcase of channel styles we promote. Sample channels are marked clearly.</p>
                 {channelLink && (
                   <p className="join-channel-row">
-                    <a className="btn btn-green btn-lg shine" href={channelLink} target="_blank" rel="noreferrer">
+                    <a className="btn btn-green btn-lg shine join-official-btn" href={channelLink} target="_blank" rel="noreferrer">
                       {channelDp
                         ? <img className="join-channel-dp" src={channelDp} alt="" width={30} height={30} />
                         : <WhatsAppIcon size={24} />}
-                      Join Our WhatsApp Channel
+                      Join Our Official WhatsApp Channel
                     </a>
                   </p>
                 )}
@@ -777,11 +785,11 @@ function SiteApp() {
               <WhatsAppIcon size={22} /> Chat on WhatsApp
             </a>
             {channelLink && (
-              <a className="footer-wa" href={channelLink} target="_blank" rel="noreferrer">
+              <a className="footer-wa join-official-btn" href={channelLink} target="_blank" rel="noreferrer">
                 {channelDp
                   ? <img className="join-channel-dp" src={channelDp} alt="" width={26} height={26} />
                   : <WhatsAppIcon size={22} />}
-                Join Our WhatsApp Channel
+                Join Our Official WhatsApp Channel
               </a>
             )}
           </div>
@@ -962,6 +970,11 @@ function AdminPanels({ tab, data, token, reload, flash }: {
   const [previewMsg, setPreviewMsg] = useState("");
   const [fetchingPreview, setFetchingPreview] = useState(false);
   const [accessCode, setAccessCode] = useState("");
+  const [accessCodeConfirm, setAccessCodeConfirm] = useState("");
+  const [showAccessCode, setShowAccessCode] = useState(false);
+  const [accessMsg, setAccessMsg] = useState("");
+  const [accessErr, setAccessErr] = useState("");
+  const [previewErr, setPreviewErr] = useState(false);
   const [pw, setPw] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [error, setError] = useState("");
 
@@ -975,15 +988,23 @@ function AdminPanels({ tab, data, token, reload, flash }: {
       await call(action, { token, ...args });
       await reload();
       flash(msg);
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
+      return false;
     }
   };
 
   // Paste a WhatsApp Channel link -> auto-fetch its DP + name (editable).
   const fetchPreview = async (link: string, apply: (p: ChannelPreview) => void) => {
     const trimmed = link.trim();
-    if (!/^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]+\/?$/.test(trimmed)) return;
+    if (!trimmed) { setPreviewMsg(""); setPreviewErr(false); return; }
+    if (!/^https:\/\/(www\.)?whatsapp\.com\/channel\/[A-Za-z0-9_-]+\/?$/.test(trimmed)) {
+      setPreviewErr(true);
+      setPreviewMsg("That does not look like a WhatsApp Channel link. Paste a link like https://whatsapp.com/channel/0029Vb... and the DP + name will be fetched automatically.");
+      return;
+    }
+    setPreviewErr(false);
     setFetchingPreview(true);
     setPreviewMsg("Fetching channel DP and name from WhatsApp...");
     try {
@@ -993,6 +1014,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
         ? `DP fetched${preview.name ? ` for “${preview.name}”` : ""} — check it below, then save.`
         : "Channel name fetched, but no DP was returned — you can still save.");
     } catch (err) {
+      setPreviewErr(true);
       setPreviewMsg(err instanceof Error ? err.message : "Could not fetch the DP automatically. You can still save the link.");
     } finally {
       setFetchingPreview(false);
@@ -1010,14 +1032,14 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           [BookOpen, data.blogPosts.length, "Blog Posts"],
           [MessageCircle, data.enquiries.length, "Enquiries"],
           [Zap, data.enquiries.filter((e) => e.status === "new").length, "New Enquiries"],
-          [LayoutDashboard, data.popup?.enabled ? 1 : 0, "Welcome Popup On"],
+          [LayoutDashboard, data.popup?.enabled ? "On" : "Off", "Welcome Popup"],
           [ShieldCheck, logins.filter((l) => l.result === "success").length, "Successful Logins"],
           [Lock, logins.filter((l) => l.result === "failed").length, "Failed Login Attempts"],
         ].map(([Icon, num, label]) => {
           const I = Icon as typeof Package;
           return (
             <div key={label as string} className="card admin-stat">
-              <I size={24} /><strong>{num as number}</strong><span>{label as string}</span>
+              <I size={24} /><strong>{num as ReactNode}</strong><span>{label as string}</span>
             </div>
           );
         })}
@@ -1034,7 +1056,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
               <article key={l.id} className="activity-row">
                 <span className={`status ${l.result === "success" ? "status-done" : "status-failed"}`}>{l.result}</span>
                 <span className="activity-main"><strong>{l.email || "Access code"}</strong>
-                  <small>{new Date(l.createdAt).toLocaleString()} • {l.method.replace("_", " ")}{l.ip ? ` • ${l.ip}` : ""}</small></span>
+                  <small>{fmtDateTime(l.createdAt)} • {l.method.replace("_", " ")}{l.ip ? ` • ${l.ip}` : ""}</small></span>
               </article>
             ))}
           </div>
@@ -1069,8 +1091,8 @@ function AdminPanels({ tab, data, token, reload, flash }: {
                   <span className={`status ${l.result === "success" ? "status-done" : "status-failed"}`}>{l.result}</span>
                   <span className="activity-main">
                     <strong>{l.email || "Access code"}</strong>
-                    <small>{new Date(l.createdAt).toLocaleString()} • {l.method.replace("_", " ")}{l.ip ? ` • IP ${l.ip}` : ""}</small>
-                    {l.userAgent && <small className="ua">{l.userAgent}</small>}
+                    <small>{fmtDateTime(l.createdAt)} • {l.method.replace("_", " ")}{l.ip ? ` • IP ${l.ip}` : ""}</small>
+                    {l.userAgent && <small>Device: {deviceSummary(l.userAgent)}</small>}
                   </span>
                 </article>
               ))}
@@ -1088,7 +1110,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
                     {/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.label)
                       ? <a className="text-link" href={`mailto:${c.label}`}>{c.label}</a>
                       : <strong>{c.label}</strong>}
-                    <small>{c.detail} • {new Date(c.when).toLocaleDateString()}</small>
+                    <small>{c.detail} • {fmtDate(c.when)}</small>
                   </span>
                 </article>
               ))}
@@ -1108,7 +1130,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           <article key={e.id} className="card admin-item">
             <div>
               <strong>{e.name}</strong> <span className={`status status-${e.status}`}>{e.status}</span>
-              <small>{new Date(e.createdAt).toLocaleString()} {e.contact && `• ${e.contact}`} {e.channelName && `• Channel: ${e.channelName}`} {e.packageName && `• ${e.packageName}`}</small>
+              <small>{fmtDateTime(e.createdAt)} {e.contact && `• ${e.contact}`} {e.channelName && `• Channel: ${e.channelName}`} {e.packageName && `• ${e.packageName}`}</small>
               <p>{e.message}</p>
             </div>
             <div className="admin-item-actions">
@@ -1172,10 +1194,6 @@ function AdminPanels({ tab, data, token, reload, flash }: {
         }}>
           <h3>{chan.id ? "Edit Channel" : "Add Featured Channel"}</h3>
           {error && <p className="form-error">{error}</p>}
-          <label>Channel name<input required value={chan.name || ""} onChange={(e) => setChan({ ...chan, name: e.target.value })} /></label>
-          <label>Category<input value={chan.category || ""} onChange={(e) => setChan({ ...chan, category: e.target.value })} placeholder="News, Business, Education..." /></label>
-          <label>Followers<input value={chan.followers || ""} onChange={(e) => setChan({ ...chan, followers: e.target.value })} placeholder="25,000+" /></label>
-          <label>Description<input value={chan.description || ""} onChange={(e) => setChan({ ...chan, description: e.target.value })} /></label>
           <label>WhatsApp Channel Link
             <input type="url" inputMode="url" value={chan.linkUrl || ""}
               onChange={(e) => setChan({ ...chan, linkUrl: e.target.value })}
@@ -1196,7 +1214,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
               round DP and a “View Channel” button on this channel's card. Leave empty if there is no link yet.
             </small>
           </label>
-          {(fetchingPreview || previewMsg) && <p className="muted">{previewMsg}</p>}
+          {(fetchingPreview || previewMsg) && <p className={previewErr ? "form-error" : "form-ok"} role="status">{fetchingPreview ? "⏳ " : ""}{previewMsg}</p>}
           {chan.dpUrl && (
             <p className="dp-preview">
               <img className="channel-avatar channel-dp" src={chan.dpUrl} alt="Channel DP preview" width={64} height={64} />
@@ -1204,6 +1222,10 @@ function AdminPanels({ tab, data, token, reload, flash }: {
               <button className="btn btn-outline btn-sm" type="button" onClick={() => setChan({ ...chan, dpUrl: "" })}>Remove DP</button>
             </p>
           )}
+          <label>Channel name<input required value={chan.name || ""} onChange={(e) => setChan({ ...chan, name: e.target.value })} /></label>
+          <label>Category<input value={chan.category || ""} onChange={(e) => setChan({ ...chan, category: e.target.value })} placeholder="News, Business, Education..." /></label>
+          <label>Followers<input value={chan.followers || ""} onChange={(e) => setChan({ ...chan, followers: e.target.value })} placeholder="25,000+" /></label>
+          <label>Description<input value={chan.description || ""} onChange={(e) => setChan({ ...chan, description: e.target.value })} /></label>
           <label className="check-label"><input type="checkbox" checked={!!chan.isSample} onChange={(e) => setChan({ ...chan, isSample: e.target.checked })} /> Mark as Sample</label>
           <button className="btn btn-green full" type="submit"><Plus size={16} /> Save Channel</button>
           {chan.id && <button className="btn btn-outline full" type="button" onClick={() => setChan({})}>Cancel edit</button>}
@@ -1250,7 +1272,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
           {data.blogPosts.map((b) => (
             <article key={b.id} className="card admin-item">
               <div><strong>{b.title}</strong>{b.isSample && <span className="sample-badge">Sample</span>}
-                <small>{b.tag} • {new Date(b.createdAt).toLocaleDateString()}</small></div>
+                <small>{b.tag} • {fmtDate(b.createdAt)}</small></div>
               <div className="admin-item-actions">
                 <button className="btn btn-outline btn-sm" onClick={() => setPost({ ...b })}><Pencil size={15} /> Edit</button>
                 <button className="btn btn-danger btn-sm" aria-label="Delete post" onClick={() => act("adminDeleteBlogPost", { id: b.id }, "Post deleted.")}><Trash2 size={15} /></button>
@@ -1289,8 +1311,9 @@ function AdminPanels({ tab, data, token, reload, flash }: {
         <h3>Settings — WhatsApp Channel Link</h3>
         {error && <p className="form-error">{error}</p>}
         <p className="muted">
-          Paste your WhatsApp Channel link here. A “Join Our WhatsApp Channel” button will appear in the
-          Featured Channels section and the footer. Leave the field empty and save to remove the button.
+          Paste your official WhatsApp Channel link here and save. A prominent “Join Our Official WhatsApp
+          Channel” button will appear on the homepage Featured Channels section, the Channels page and the
+          footer. Leave the field empty and save to remove the button.
         </p>
         <label>WhatsApp Channel Link
           <input type="url" inputMode="url" value={channelLink}
@@ -1309,7 +1332,7 @@ function AdminPanels({ tab, data, token, reload, flash }: {
             placeholder="Paste https://whatsapp.com/channel/0029Vb..." />
           <small className="muted">Paste the link and your channel DP will be fetched automatically for the Join button.</small>
         </label>
-        {(fetchingPreview || previewMsg) && <p className="muted">{previewMsg}</p>}
+        {(fetchingPreview || previewMsg) && <p className={previewErr ? "form-error" : "form-ok"} role="status">{fetchingPreview ? "⏳ " : ""}{previewMsg}</p>}
         {channelDp && channelLink.trim() && (
           <p className="dp-preview">
             <img className="channel-avatar channel-dp" src={channelDp} alt="Channel DP preview" width={64} height={64} />
@@ -1338,21 +1361,32 @@ function AdminPanels({ tab, data, token, reload, flash }: {
         </p>
         <label>Current password
           <input type="password" required value={pw.currentPassword}
-            onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} placeholder="••••••••" />
+            onChange={(e) => setPw({ ...pw, currentPassword: e.target.value })} placeholder="Enter your current password" autoComplete="current-password" />
         </label>
         <label>New password (8+ characters)
           <input type="password" required minLength={8} value={pw.newPassword}
-            onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="••••••••" />
+            onChange={(e) => setPw({ ...pw, newPassword: e.target.value })} placeholder="Type a new password (8+ characters)" autoComplete="new-password" />
         </label>
         <label>Confirm new password
           <input type="password" required minLength={8} value={pw.confirmPassword}
-            onChange={(e) => setPw({ ...pw, confirmPassword: e.target.value })} placeholder="••••••••" />
+            onChange={(e) => setPw({ ...pw, confirmPassword: e.target.value })} placeholder="Type the new password again" autoComplete="new-password" />
         </label>
         <button className="btn btn-green full" type="submit"><Lock size={16} /> Change Password</button>
       </form>
-      <form className="card admin-form narrow" onSubmit={(e) => {
+      <form className="card admin-form narrow" onSubmit={async (e) => {
         e.preventDefault();
-        act("adminSetAccessCode", { code: accessCode }, "Access code saved. Keep it secret.").then(() => setAccessCode(""));
+        setAccessMsg(""); setAccessErr("");
+        if (accessCode !== accessCodeConfirm) {
+          setAccessErr("The two access codes do not match. Type the same code in both fields.");
+          return;
+        }
+        const ok = await act("adminSetAccessCode", { code: accessCode }, "Access code saved. Keep it secret.");
+        if (ok) {
+          setAccessCode(""); setAccessCodeConfirm("");
+          setAccessMsg("✓ Access code saved. Keep it secret — use it on the Access Code tab to unlock the panel.");
+        } else {
+          setAccessErr("Could not save the access code. Check the message above and try again.");
+        }
       }}>
         <h3>Admin Access Code</h3>
         <p className="muted">
@@ -1361,8 +1395,19 @@ function AdminPanels({ tab, data, token, reload, flash }: {
             : "No access code is set yet. Set one to unlock the panel without email and password."}
           {" "}The code is stored hashed, wrong tries lock unlocking for 15 minutes, and sessions expire after 12 hours.
         </p>
+        {accessMsg && <p className="form-ok" role="status">{accessMsg}</p>}
+        {accessErr && <p className="form-error" role="alert">{accessErr}</p>}
         <label>New access code (8+ characters)
-          <input type="password" required minLength={8} value={accessCode} onChange={(e) => setAccessCode(e.target.value)} placeholder="••••••••" />
+          <input type={showAccessCode ? "text" : "password"} required minLength={8} value={accessCode}
+            onChange={(e) => setAccessCode(e.target.value)} placeholder="Type your new access code" autoComplete="new-password" />
+        </label>
+        <label>Confirm access code
+          <input type={showAccessCode ? "text" : "password"} required minLength={8} value={accessCodeConfirm}
+            onChange={(e) => setAccessCodeConfirm(e.target.value)} placeholder="Type the same code again" autoComplete="new-password" />
+        </label>
+        <label className="check-label">
+          <input type="checkbox" checked={showAccessCode} onChange={(e) => setShowAccessCode(e.target.checked)} />
+          Show access code while typing
         </label>
         <button className="btn btn-green full" type="submit"><Lock size={16} /> Save Access Code</button>
       </form>

@@ -43,6 +43,12 @@ npm start
 5. Environment variables:
    - `OWNER_EMAIL` — your owner email (used to sign in to the admin panel)
    - `OWNER_PASSWORD` — your owner password (choose it yourself, never share it)
+   - `OWNER_CHANNEL_LINK` — your official WhatsApp Channel link
+     (`https://whatsapp.com/channel/...`). On start, if no channel link is
+     saved in the database, the server seeds this one (and fetches its DP),
+     so the "Join Our Official WhatsApp Channel" button on the homepage,
+     Channels page and footer survives Render redeploys that wipe SQLite.
+     A link saved in Admin → Settings wins while the database survives.
    - `DATABASE_PATH` — optional; point it at a persistent disk if you add one
 6. Deploy, then open `https://your-service.onrender.com/royal-admin-panel`
    and sign in with `OWNER_EMAIL` / `OWNER_PASSWORD`.

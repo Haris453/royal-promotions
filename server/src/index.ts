@@ -335,6 +335,37 @@ function seedOwnerFromEnv() {
 }
 seedOwnerFromEnv();
 
+// Official WhatsApp Channel link from env, so a Render redeploy (which wipes
+// SQLite) does not lose the Join button. A link saved in Admin Settings wins
+// while the database survives; the env value is the default when DB is empty.
+function seedChannelLinkFromEnv() {
+  const link = (process.env.OWNER_CHANNEL_LINK || "").trim();
+  if (!link) return;
+  if (!CHANNEL_LINK_RE.test(link)) {
+    console.log("CHANNEL LINK SEED: OWNER_CHANNEL_LINK is not a valid https://whatsapp.com/channel/... link — ignored.");
+    return;
+  }
+  try {
+    const row = one("SELECT value FROM settings WHERE key='whatsapp_channel_link'");
+    const existing = String(row?.value || "");
+    if (CHANNEL_LINK_RE.test(existing)) return; // admin-saved link wins
+    run("INSERT INTO settings (key,value) VALUES ('whatsapp_channel_link',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", link);
+    console.log("CHANNEL LINK SEED: official WhatsApp Channel link restored from OWNER_CHANNEL_LINK.");
+    // Best-effort DP fetch so the Join button shows the channel DP too.
+    fetchChannelPreview(link).then((preview) => {
+      if (!preview.dpUrl) return;
+      const cur = one("SELECT value FROM settings WHERE key='whatsapp_channel_link'");
+      const dp = one("SELECT value FROM settings WHERE key='whatsapp_channel_dp'");
+      if (String(cur?.value || "") === link && !String(dp?.value || "")) {
+        run("INSERT INTO settings (key,value) VALUES ('whatsapp_channel_dp',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", preview.dpUrl);
+      }
+    }).catch(() => {});
+  } catch {
+    console.log("CHANNEL LINK SEED: could not seed OWNER_CHANNEL_LINK.");
+  }
+}
+seedChannelLinkFromEnv();
+
 if (!process.env.ADMIN_SETUP_CODE) {
   try {
     const codeFile = join(ROOT_DIR, "data", "admin-setup-code.txt");
