@@ -512,13 +512,17 @@ function SiteApp() {
                 <div className="carousel-track" style={{ animationDuration: `${Math.max(24, Math.ceil(6 / Math.max(1, channels.length)) * channels.length * 6)}s` }}>
                   {(() => { const half = Array.from({ length: Math.max(1, Math.ceil(6 / Math.max(1, channels.length))) }, () => channels).flat(); return [...half, ...half]; })().map((c, i) => (
                     <article className="channel-card" key={`${c.id}-${i}`}>
-                      {c.dpUrl
-                        ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={72} height={72} loading="lazy" />
-                        : <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>}
-                      <h3>{c.name}</h3>
-                      <small>{c.category}</small>
-                      <span className="followers"><Users size={14} /> {c.followers} followers</span>
-                      {c.isSample && <span className="sample-badge">Sample</span>}
+                      <div className="channel-main">
+                        {c.dpUrl
+                          ? <img className="channel-avatar channel-dp" src={c.dpUrl} alt={`${c.name} channel DP`} width={64} height={64} loading="lazy" />
+                          : <span className="channel-avatar">{c.name.split(" ").map((w) => w[0]).slice(0, 2).join("")}</span>}
+                        <div className="channel-info">
+                          <h3>{c.name}</h3>
+                          <small>{c.category}</small>
+                          <span className="followers"><Users size={14} /> {c.followers} followers</span>
+                          {c.isSample && <span className="sample-badge">Sample</span>}
+                        </div>
+                      </div>
                       <div className="channel-actions">
                         {c.linkUrl ? (
                           <a className="btn btn-outline btn-sm" href={c.linkUrl} target="_blank" rel="noreferrer" aria-label={`View ${c.name} WhatsApp channel`}>
